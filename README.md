@@ -71,3 +71,28 @@ npm run typecheck  # tsc --noEmit
 ## License
 
 MIT
+
+## 白名单
+
+Worker 内置一份显式路径白名单，前缀固定为 `/repo`。只有下面这些请求会被转发到上游，其余一律 `403`：
+
+| 路径 | 方法 | 缓存 | 用途 |
+|---|---|---|---|
+| `/repo/config` | GET / HEAD | 300 s | remote 配置，url 会被改写成当前 Worker |
+| `/repo/flathub.flatpakrepo` | GET / HEAD | 1 h | `.flatpakrepo` 快捷文件 |
+| `/repo/summary`、`.sig`、`.idx`、`.idx.sig` | GET / HEAD | 600 s | 仓库元数据、签名与索引 |
+| `/repo/summaries/<sha>.gz`、`.delta`、`.idx.sig` | GET / HEAD | 90 d | indexed summary 与静态增量（内容寻址） |
+| `/repo/objects/batch` | POST | 不缓存 | OSTree 批处理协商 |
+| `/repo/objects/<2 位>/<62 位>.<commit\|dirtree\|dirmeta\|filez\|file\|sig\|commitmeta>` | GET / HEAD | 90 d | OSTree 对象 |
+| `/repo/deltas/…`、`/repo/delta-indexes/…` | GET / HEAD | 90 d | 增量对象 |
+| `/repo/appstream2?/<arch>/appstream.xml(.gz)` | GET / HEAD | 1 h | AppStream 数据 |
+
+白名单把 Worker 限定成一个只读的包仓库镜像，而不是通用代理：
+
+- 不会被拿去转发任意站点，避免变成开放代理
+- 不暴露上游的目录列表、API 或其他端点
+- 路径含 `..`、重复斜杠、反斜杠或控制字符直接 `400`，未命中的路径 `403`，路径命中但方法不对 `405`
+
+访问 `/` 或 `/__health` 会返回一段 JSON，列出当前生效的规则与缓存开关，方便部署后自检。
+
+此项目由DeepSeek编写。
