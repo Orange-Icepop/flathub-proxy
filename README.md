@@ -85,6 +85,25 @@ Varnish cache server
 
 `54113` 是 Fastly 自家的 ASN。Fastly 文档（[Errors](https://www.fastly.com/documentation/guides/concepts/errors/)）写得很直白：只有 *routing errors* 阶段的响应才引用 54113，而这个阶段发生在**你服务的 VCL 之前**。也就是说请求还没碰到 Flathub，就被 Fastly 平台层拦下了。差别只在来源网络：同一台家用机器直连 `https://dl.flathub.org/repo/config` 是 `200`，Cloudflare Workers 出网就是 `403`。
 
+### 进一步定位：不是「Fastly 封 Cloudflare」，是「Flathub 封 Cloudflare」
+
+Fastly 平台上还有其他服务，可以拿来对照。`raw.githubusercontent.com` 落在 `185.199.108.0/24`，
+`dl.flathub.org` 落在 `199.232.160.0/22`，两者都属 **AS54113（Fastly）**：
+
+```
+185.199.108.133  "54113 | 185.199.108.0/24 | US | ripencc"
+199.232.161.91   "54113 | 199.232.160.0/22 | US | arin"
+```
+
+而在同一个 Cloudflare Worker 上把上游换成 `raw.githubusercontent.com`，取文件是 **200 / 1077 B** ——
+即 Cloudflare 的出口访问 Fastly 边缘完全正常。所以 54113 不是 Fastly 平台对 Cloudflare 的封禁，
+而是 **Flathub 这个服务自己配的 ACL**（按来源 ASN/IP 段拒），级别在 Flathub 的 VCL 里，只是错误码由 Fastly 边缘渲染。
+
+实践含义：
+- 换 hop 有效，因为 hop 的出口 ASN 不是 Cloudflare；
+- 但机房 ASN 也可能在 Flathub 的黑名单里 —— hop 上线前必须先做那条 `curl` 预检；
+- Worker 自己当 hop 没用（所有 Worker 共享 Cloudflare 出口）。
+
 ### 解决：给 Worker 换一个有正常出口的取源
 
 Worker 只负责边缘缓存 + 路径白名单，取源可以换成你自己的机器（VPS、家里的 NAS 都行），见 [docs/hop-nginx.conf](docs/hop-nginx.conf)：
