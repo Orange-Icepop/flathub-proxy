@@ -54,7 +54,7 @@ grep -A12 'remote "flathub"' /var/lib/flatpak/repo/config | grep -E '^(url|url-i
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `ORIGIN` | `https://dl.flathub.org` | 上游地址 |
+| `ORIGIN` | `https://dl.flathub.org` | 上游地址；若 Cloudflare 出口被上游拦（403 + `54113`），换成自建 hop，见上节 |
 | `PATH_PREFIX` | 空 | Worker 挂在子路径时填写 |
 | `CACHE` | `1` | `0` 关掉边缘缓存，纯透传 |
 | `REWRITE_URLS` | `1` | 改写 config / flatpakrepo 里的 url |
@@ -67,6 +67,72 @@ npm run dev        # wrangler dev
 npm test           # 冒烟测试：白名单、方法、缓存、Range、URL 改写
 npm run typecheck  # tsc --noEmit
 ```
+
+## 已知问题：部署后所有请求 403（Fastly `54113`）
+
+部署完如果 `/repo/config` 之类全部 `403`，响应体长这样：
+
+```
+403 Forbidden
+Error 403 Forbidden
+Forbidden
+Error 54113
+Details: cache-xxx-xxx 1795869678 3896200175
+Varnish cache server
+```
+
+而响应头里仍带着 Worker 自己的 `x-flathub-rule` / `x-flathub-upstream` —— 说明 Worker 跑起来了、白名单也匹配了，**是上游把 Worker 的取源请求拒了**。
+
+`54113` 是 Fastly 自家的 ASN。Fastly 文档（[Errors](https://www.fastly.com/documentation/guides/concepts/errors/)）写得很直白：只有 *routing errors* 阶段的响应才引用 54113，而这个阶段发生在**你服务的 VCL 之前**。也就是说请求还没碰到 Flathub，就被 Fastly 平台层拦下了。差别只在来源网络：同一台家用机器直连 `https://dl.flathub.org/repo/config` 是 `200`，Cloudflare Workers 出网就是 `403`。
+
+### 解决：给 Worker 换一个有正常出口的取源
+
+Worker 只负责边缘缓存 + 路径白名单，取源可以换成你自己的机器（VPS、家里的 NAS 都行），见 [docs/hop-nginx.conf](docs/hop-nginx.conf)：
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name hop.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/hop.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/hop.example.com/privkey.pem;
+
+    client_max_body_size 0;
+    proxy_http_version 1.1;
+    proxy_set_header Host dl.flathub.org;
+    proxy_set_header Connection "";
+    proxy_set_header Accept-Encoding "";
+    proxy_ssl_server_name on;
+    proxy_ssl_name dl.flathub.org;
+    proxy_buffering off;
+    proxy_read_timeout 600s;
+
+    location / {
+        proxy_pass https://dl.flathub.org;
+    }
+}
+```
+
+然后把 `ORIGIN` 指过去：
+
+```toml
+[vars]
+ORIGIN = "https://hop.example.com"
+```
+
+Worker 代码不用动：它只拼 `ORIGIN + path`。`REWRITE_URLS` 依旧把对外地址改写成 Worker 自己的域名，客户端眼里只有 Worker。
+
+这台 hop 机器不需要公网 IP —— Cloudflare Tunnel、家里 IPv6、任意一台 VPS 都可以。Worker → hop 走公网，hop → Fastly 用 hop 自己的出口，绕开被拦的机房段。
+
+自检：
+
+```bash
+curl -sI https://hop.example.com/repo/config | head -1     # 在 hop 上跑，要 200
+curl -s  https://<your-domain>/repo/config | head -8       # 经 Worker，要能看到 redirect-url=<your-domain>
+```
+
+如果 hop 换了机器还是 403，说明那台机器的出口同样在 Fastly 的黑名单里，换线路（家宽 / 别的区域 VPS）再试。
 
 ## License
 
