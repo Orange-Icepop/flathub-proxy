@@ -71,6 +71,10 @@ server {
         proxy_cache flathub;
         proxy_cache_valid 200 1h;
         proxy_cache_key "\$scheme\$request_method\$host\$request_uri";
+        proxy_cache_revalidate on;          # 过期后带 If-None-Match 回源，命中 304 就续期
+        proxy_cache_background_update on;   # 过期瞬间先发旧的，后台刷新（要配 use_stale updating）
+        proxy_cache_use_stale updating error timeout;
+        proxy_cache_lock on;
         add_header X-Cache-Status \$upstream_cache_status always;
     }
 
@@ -80,6 +84,10 @@ server {
         proxy_cache flathub;
         proxy_cache_valid 200 5m;
         proxy_cache_key "\$scheme\$request_method\$host\$request_uri";
+        proxy_cache_revalidate on;
+        proxy_cache_background_update on;
+        proxy_cache_use_stale updating error timeout;
+        proxy_cache_lock on;
         add_header X-Cache-Status \$upstream_cache_status always;
     }
 

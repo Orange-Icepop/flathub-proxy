@@ -190,4 +190,27 @@ Worker 内置一份显式路径白名单，前缀固定为 `/repo`。只有下�
 
 访问 `/` 或 `/__health` 会返回一段 JSON，列出当前生效的规则与缓存开关，方便部署后自检。
 
+## 现成方案盘点（2026-11 检索）
+
+想直接拿一个成品替代这套东西，答案是没有。这个需求的"标准做法"就是 nginx `proxy_cache`，
+本仓库的 `vps/deploy-flathub-cache.sh` 已经是它比较完整的形态。
+
+| 候选 | 现状 | 评价 |
+|---|---|---|
+| `flathub-infra` 组织 | 官网、构建、统计、`summary-files` 等，没有镜像工具 | 官方不提供自建镜像方案 |
+| `m1manch/cf-flathub-reverse-proxy` | 30 行 Worker，2024-12-27 创建，两天后停更，2 star、0 issue | 核心就一句 `fetch("https://dl.flathub.org/repo" + pathname)`，无缓存、无白名单、无改写 |
+| Solene《How to setup a local network cache for Flatpak》 | 文章 | 就是 `proxy_cache` 路线的经典配方，本仓库脚本的同类 |
+| Flathub Discourse「Fixing My Local Nginx Cache Setup for Flatpaks」 | 帖子（已锁） | 同一套配置 + 一堆真实坑，见下 |
+| `ostree pull --mirror`（官方文档） | 官方镜像方式 | 只能镜像 base content，**官方明确「not yet of static deltas」**，客户端退化成逐对象拉 |
+| Pulp OSTree plugin / `ostree-releng-scripts` | 企业级 | 要跑 Pulp 或自己写 rsync 编排，为单机加速太重 |
+| LANCache / Squid / apt-cacher-ng | 通用缓存 | 不认 OSTree 的 Range/ETag 语义，squashfs 大文件会坏 |
+
+### 复刻这些方案时最容易踩的五个坑
+
+1. **421 Misdirected Request**：`proxy_pass` 里用了变量（`set $flathub_cache https://dl.flathub.org;`）却没配 `proxy_ssl_name`，SNI 与 Host 对不上，Fastly 直接 421。本仓库用静态 `proxy_pass` + `proxy_ssl_server_name on` + `proxy_ssl_name dl.flathub.org` 规避。
+2. **`proxy_cache_key "$request_filename"`**：换域名（HTTP→HTTPS、改端口）就整片失效，也容易误命中。这里用 `$scheme$request_method$host$request_uri`。
+3. **不设 `proxy_set_header Accept-Encoding ""`**：缓存里存的是 gzip 后的字节，`Range` 请求和 `content-length` 全对不上，flatpak 报校验失败。本仓库与脚本都强制 identity。
+4. **可变资源没锁**：几十个客户端同时撞 `summary`，全部回源。加 `proxy_cache_lock` + `proxy_cache_background_update`。
+5. **把上游变更当成自己配错**：上面那个 Discourse 帖子最后的结局是「等了几天它自己好了」—— Flathub 侧的改动会让本地缓存突然 4xx/421，先 `curl` 直连上游确认再动配置。
+
 此项目由DeepSeek编写。
