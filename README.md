@@ -134,6 +134,16 @@ curl -s  https://<your-domain>/repo/config | head -8       # 经 Worker，要能
 
 如果 hop 换了机器还是 403，说明那台机器的出口同样在 Fastly 的黑名单里，换线路（家宽 / 别的区域 VPS）再试。
 
+### 更省事的做法：整层挪到 VPS
+
+如果不想维护两台机器，直接在一台能直连 Fastly 的 VPS 上跑 nginx 缓存反代即可，不需要 Cloudflare：
+
+```bash
+sudo ./vps/deploy-flathub-cache.sh flathub-vps.example.com admin@example.com
+```
+
+脚本会先预检 `https://dl.flathub.org/repo/config` 是否 `200`（出口被拦就退出），再装 nginx + certbot、写分级缓存的 server 块（objects/summaries 90 天、appstream 1 小时、config 5 分钟）、申请证书并自检。客户端只用一条 `flatpak remote-modify --url=`。
+
 ## License
 
 MIT
