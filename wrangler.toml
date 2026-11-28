@@ -1,0 +1,25 @@
+# Cloudflare Worker: Flathub / OSTree 只读缓存反代
+# 部署前请按需改 [vars]；域名由部署者自行在 Cloudflare 后台绑定，本文件不含任何路由。
+
+name = "flathub-mirror"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+# 部署配置：先用 workers.dev 子域验证，再在控制台绑定自有域名
+workers_dev = true
+
+[vars]
+# 上游仓库地址（一般不用改）
+ORIGIN = "https://dl.flathub.org"
+# 如果 Worker 挂在子路径下（比如 /flathub），在这里补前缀；直接挂根路径留空
+PATH_PREFIX = ""
+# 1 = 使用边缘缓存；0 = 纯透传（调试用）
+CACHE = "1"
+# 1 = 改写 config / flatpakrepo 里的 url，让客户端首次 remote-add 就指向本 Worker
+REWRITE_URLS = "1"
+# 对外可见的基址，用于 REWRITE_URLS 改写结果；留空则按请求的 Host 自动推断
+# PUBLIC_ORIGIN = "https://your-worker.example.com"
+
+# 可选：日志
+# [observability]
+# enabled = true
