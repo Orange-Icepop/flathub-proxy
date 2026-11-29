@@ -1,0 +1,8 @@
+# deps / build
+node_modules/
+.wrangler/
+dist/
+
+# 本地缓存与日志
+*.log
+.cache/

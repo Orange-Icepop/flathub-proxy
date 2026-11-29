@@ -1,0 +1,9 @@
+# 旧的 JS 版实现，仅作对照保留，不参与构建
+flathub-worker.js
+
+node_modules/
+.wrangler/
+dist/
+.dev.vars
+*.log
+.DS_Store
