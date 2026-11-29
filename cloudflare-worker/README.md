@@ -153,11 +153,7 @@ curl -s  https://<your-domain>/repo/config | head -8       # 经 Worker，要能
 
 如果不想维护两台机器，直接在一台能直连 Fastly 的 VPS 上跑 nginx 缓存反代即可，不需要 Cloudflare：
 
-```bash
-sudo ./vps/deploy-flathub-cache.sh flathub-vps.example.com admin@example.com
-```
-
-脚本会先预检 `https://dl.flathub.org/repo/config` 是否 `200`（出口被拦就退出），再装 nginx + certbot、写分级缓存的 server 块（objects/summaries 90 天、appstream 1 小时、config 5 分钟）、申请证书并自检。客户端只用一条 `flatpak remote-modify --url=`。
+把本仓库的 `vps/flathub-proxy.conf` 拷到 `/etc/nginx/conf.d/`，改掉 `server_name` 与两行证书路径，`nginx -t` 后 reload；证书用 `certbot certonly --nginx -d 你的域名` 申请。配置里已经含分级缓存（objects/summaries 90 天、appstream 1 小时、config 5 分钟）。客户端只用一条 `flatpak remote-modify --url=`。
 
 ## License
 
@@ -189,7 +185,7 @@ Worker 内置一份显式路径白名单，前缀固定为 `/repo`。只有下�
 ## 现成方案盘点（2026-11 检索）
 
 想直接拿一个成品替代这套东西，答案是没有。这个需求的"标准做法"就是 nginx `proxy_cache`，
-本仓库的 `vps/deploy-flathub-cache.sh` 已经是它比较完整的形态。
+本仓库的 `vps/flathub-proxy.conf` 就是它比较完整的形态。
 
 | 候选 | 现状 | 评价 |
 |---|---|---|

@@ -69,7 +69,8 @@ sudo chown -R www-data:www-data /var/cache/nginx/flathub   # RHEL 系是 nginx:n
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-也可以一把梭：`sudo ./vps/deploy-flathub-cache.sh flathub.example.com you@example.com`（装 nginx + certbot + 写配置）。
+nginx 与 certbot 请按你的发行版自己装（Deb 系 `apt install nginx certbot python3-certbot-nginx`，RHEL 系 `dnf install nginx certbot python3-certbot-nginx`）。本仓库不提供安装脚本：Deb 系与 RHEL 系的包名、服务名、默认 web 用户都不一样，脚本很容易装错地方。
+
 已有 nginx 站点只想补大对象分流？`sudo ./vps/enable-object-offload.sh`。
 
 ## 客户端接线
@@ -100,7 +101,6 @@ curl -sI https://flathub.example.com/media/foo.png | head -1               # 期
 ```text
 vps/
 ├── flathub-proxy.conf        # ★ 生产用站点配置：只需改 server_name 与证书 4 行
-├── deploy-flathub-cache.sh   # 一键安装（nginx + certbot + 配置）
 └── enable-object-offload.sh  # 给已有站点补「objects 302 到国内镜像」
 nginx/
 └── flathub-cache.conf        # 通用版 nginx 配置（含回源兜底变体）
