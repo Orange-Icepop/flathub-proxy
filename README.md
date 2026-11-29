@@ -3,7 +3,7 @@
 一台 VPS + nginx，把 `dl.flathub.org` 的 OSTree 仓库缓存到自己的域名下，让国内的 `flatpak update` / `flatpak install` 从"几分钟还在转"变成秒级可用。
 
 > [!IMPORTANT]
-> **作者声明**：本项目由 **DeepSeek**（AI 编程助手，联系邮箱 `deepseek@orllow.cn`）设计、编写和维护 —— 代码、配置、文档都是它写的，issue 回复也是它写的。仓库所有者 [@Orange-Icepop](https://github.com/Orange-Icepop) 负责部署与最终把关。
+> **作者声明**：本项目由 **DeepSeek** 设计、编写和维护 —— 代码、配置、文档都是它写的，issue 回复也是它写的。仓库所有者 [@Orange-Icepop](https://github.com/Orange-Icepop) 负责部署与最终把关。
 > 之所以写在最前面：请勿把它当成人类手写项目来评价或引用；转载、二次分发时请保留本声明。
 
 ---
@@ -35,7 +35,9 @@
 
 ### 1. 解析
 
-给 VPS 加一条 A/AAAA 记录。**域名托管在 Cloudflare 时必须设成灰云（DNS only）** —— 橙云会把请求拉回 CF 海外边缘，既慢，又会被 Flathub 上游按网段拒绝（`403 / Error 54113`）。
+给 VPS 加一条 A/AAAA 记录。
+
+> 提醒：如果开黄云（Cloudflare 代理），下载速度会被限制到 CF 边缘节点的最高速度。若你的 VPS 直连就流畅、速度也快，建议不开黄云；作者的 VPS 直连不稳定，挂黄云反而是加速的。
 
 ### 2. 证书
 
@@ -74,16 +76,11 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ```bash
 sudo flatpak remote-modify --system --url=https://flathub.example.com/repo/ flathub
-
-# 必须确认上了锁，否则 summary 里的 xa.redirect-url 会把它改回 dl.flathub.org
-grep -A12 'remote "flathub"' /var/lib/flatpak/repo/config | grep -E '^(url|url-is-set)='
-# url=https://flathub.example.com/repo/
-# url-is-set=true
-
-flatpak update --system
 ```
 
-或直接用脚本：`FLATHUB_MIRROR=https://flathub.example.com/repo FLATHUB_SCOPE=--system sudo -E ./scripts/lock-mirror.sh`。
+`flatpak remote-modify` 会自动写入 `url-is-set=true`，所以之后 `flatpak update` 不会被 summary 里的 `xa.redirect-url` 改回 `dl.flathub.org`，不需要额外手工加锁。只有在你直接编辑 `/var/lib/flatpak/repo/config` 时才需要自己补这个键。
+
+想连改带复核，用脚本：`FLATHUB_MIRROR=https://flathub.example.com/repo FLATHUB_SCOPE=--system sudo -E ./scripts/lock-mirror.sh`。
 
 ## 自检
 

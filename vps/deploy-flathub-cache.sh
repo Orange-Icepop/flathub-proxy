@@ -3,8 +3,9 @@
 #
 #   sudo ./deploy-flathub-cache.sh flathub.example.com you@example.com
 #
-# 前提：该域名已经有 A 记录指向这台机器。若走 Cloudflare，请设成 **灰云（DNS only）**——
-# 橙云会让 Worker/CF 的海外边缘参与进来，还会撞上"拒绝海外 IP"的 WAF 规则。
+# 前提：该域名已经有 A 记录指向这台机器。
+# 提示：开黄云（Cloudflare 代理）会把速度限制到 CF 边缘节点的上限；VPS 直连快就别开，
+# 直连忽快忽慢时开黄云反而可能更快。
 set -euo pipefail
 
 DOMAIN="${1:?用法: $0 <域名> [letsencrypt 邮箱]}"
